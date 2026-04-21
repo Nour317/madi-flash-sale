@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Madi Bahrain | Flash Sale</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #f4f6f9; font-family: 'Inter', sans-serif; }
+        .app-container { max-width: 1400px; margin: 0 auto; padding: 1rem; }
+        .flash-header { background: white; border-radius: 2rem; padding: 1.5rem; margin-bottom: 2rem; text-align: center; box-shadow: 0 8px 20px rgba(0,0,0,0.05); }
+        .flash-title { font-size: 2rem; font-weight: 800; background: linear-gradient(135deg, #1e293b, #334155); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .discount-badge { background: #dc2626; color: white; padding: 0.3rem 1rem; border-radius: 60px; display: inline-block; }
+        .countdown-container { display: flex; justify-content: center; gap: 1rem; margin: 1rem 0; flex-wrap: wrap; }
+        .countdown-item { background: #f1f5f9; padding: 0.5rem 1rem; border-radius: 1rem; min-width: 70px; text-align: center; }
+        .countdown-number { font-size: 1.8rem; font-weight: 800; }
+        .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.5rem; margin-top: 1rem; }
+        .product-card { background: white; border-radius: 1.5rem; overflow: hidden; border: 1px solid #e2e8f0; cursor: pointer; transition: 0.2s; }
+        .product-card:hover { transform: translateY(-4px); }
+        .card-img { aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center; background: #f8fafc; }
+        .card-img img { width: 100%; height: 100%; object-fit: contain; padding: 1rem; }
+        .card-body { padding: 1rem; }
+        .admin-login-btn { position: fixed; bottom: 20px; right: 20px; background: #dc2626; color: white; border: none; border-radius: 50px; padding: 12px 20px; cursor: pointer; z-index: 999; }
+        .admin-dashboard { position: fixed; top: 0; right: -450px; width: 450px; height: 100vh; background: white; box-shadow: -5px 0 20px rgba(0,0,0,0.2); transition: right 0.3s; overflow-y: auto; padding: 1rem; z-index: 1100; }
+        .admin-dashboard.open { right: 0; }
+        .close-dash { float: right; cursor: pointer; font-size: 1.5rem; }
+        .form-group { margin-bottom: 1rem; }
+        .form-group label { display: block; font-weight: 600; margin-bottom: 5px; }
+        .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 1rem; }
+        .btn-primary { background: #dc2626; color: white; border: none; padding: 8px 16px; border-radius: 60px; cursor: pointer; margin: 5px 5px 0 0; }
+        .admin-product-item { background: #f1f5f9; padding: 0.5rem; margin-bottom: 0.5rem; border-radius: 1rem; display: flex; justify-content: space-between; align-items: center; }
+        .toast { position: fixed; bottom: 80px; right: 20px; background: #10b981; color: white; padding: 10px 20px; border-radius: 40px; z-index: 1200; animation: fadeOut 3s forwards; }
+        @keyframes fadeOut { 0% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+        @media (max-width:640px) { .admin-dashboard { width: 100%; right: -100%; } .countdown-number { font-size: 1.2rem; } }
+    </style>
+</head>
+<body>
+<div class="app-container" id="storefront"></div>
+<button id="adminBtn" class="admin-login-btn">Admin Login</button>
+<div id="adminDashboard" class="admin-dashboard">
+    <span class="close-dash" id="closeDash">&times;</span>
+    <h3>Admin Panel</h3>
+    <div id="adminContent"></div>
+</div>
+
+<script>
+    // ========== YOUR SUPABASE CREDENTIALS (FILLED) ==========
+    const SUPABASE_URL = "https://vitwjcbjdinfsbttsgkn.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_EjmpxyfF2jEVd4Z1m5DDDg_VhkRiphl";
+    // ========================================================
+
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let products = [];
+    let settings = {
+        siteTitle: "MADI BAHRAIN FLASH SALE",
+        discountBadge: "🔥 UP TO 80% OFF 🔥",
+        countdownDate: "2026-05-01T12:00:00",
+        whatsappNumber: "97334317137",
+        whatsappMessageTemplate: "🛍️ *MADI BAHRAIN FLASH SALE* 🛍️%0A%0A✨ Product: {product_name}%0A📝 Description: {description}%0A🏷️ Code: {code}%0A🌍 Origin: {origin}%0A💰 Original: BD {original_price}%0A🔥 Sale: BD {sale_price}%0A%0A📦 I'm interested!",
+        adminCode: "admin2026"
+    };
+    let isAdminLoggedIn = false;
+
+    // ---------- SUPABASE DATA LOAD ----------
+    async function loadDataFromSupabase() {
+        try {
+            // Load products
+            const { data: productsData, error: productsError } = await supabase
+                .from('products')
+                .select('*');
+            if (productsError) throw productsError;
+            products = productsData || [];
+
+            // Load settings (single row with id=1)
+            const { data: settingsData, error: settingsError } = await supabase
+                .from('settings')
+                .select('*')
+                .eq('id', 1)
+                .single();
+            if (settingsError && settingsError.code !== 'PGRST116') throw settingsError;
+            if (settingsData) {
+                settings = { ...settings, ...settingsData };
+            } else {
+                // Insert default settings if missing
+                const { error: insertError } = await supabase
+                    .from('settings')
+                    .insert([{ id: 1, ...settings }]);
+                if (insertError) throw insertError;
+            }
+            renderStorefront();
+        } catch(e) {
+            console.error(e);
+            showToast("Failed to load data from Supabase", true);
+            renderStorefront();
+        }
+    }
+
+    async function saveProductsToSupabase() {
+        try {
+            // Delete all existing products and insert current array
+            const { error: deleteError } = await supabase
+                .from('products')
+                .delete()
+                .neq('id', 0);
+            if (deleteError) throw deleteError;
+            if (products.length > 0) {
+                const { error: insertError } = await supabase
+                    .from('products')
+                    .insert(products);
+                if (insertError) throw insertError;
+            }
+            showToast("✅ Products saved – all visitors see them");
+        } catch(e) {
+            showToast("❌ Save failed: " + e.message, true);
+        }
+    }
+
+    async function saveSettingsToSupabase() {
+        try {
+            const { error } = await supabase
+                .from('settings')
+                .update(settings)
+                .eq('id', 1);
+            if (error) throw error;
+            showToast("✅ Settings saved");
+        } catch(e) {
+            showToast("❌ Failed to save settings: " + e.message, true);
+        }
+    }
+
+    // ---------- FRONTEND RENDERING ----------
+    function renderStorefront() {
+        const container = document.getElementById('storefront');
+        if (!container) return;
+        container.innerHTML = `
+            <div class="flash-header">
+                <div class="flash-title">⚡ ${escapeHtml(settings.siteTitle)} 🔥</div>
+                <div class="discount-badge">${escapeHtml(settings.discountBadge)}</div>
+                <div class="countdown-container" id="countdownTimer">
+                    <div class="countdown-item"><div class="countdown-number" id="days">00</div><div>DAYS</div></div>
+                    <div class="countdown-item"><div class="countdown-number" id="hours">00</div><div>HRS</div></div>
+                    <div class="countdown-item"><div class="countdown-number" id="minutes">00</div><div>MINS</div></div>
+                    <div class="countdown-item"><div class="countdown-number" id="seconds">00</div><div>SECS</div></div>
+                </div>
+                <p>⚡ Free delivery in Bahrain ⚡</p>
+            </div>
+            <div class="product-grid" id="productGrid"></div>
+        `;
+        const grid = document.getElementById('productGrid');
+        grid.innerHTML = '';
+        if (products.length === 0) {
+            grid.innerHTML = '<p style="text-align:center; padding:2rem;">No products yet. Login as admin to add.</p>';
+            return;
+        }
+        products.forEach(p => {
+            const discount = Math.round(((p.originalPrice - p.salePrice) / p.originalPrice) * 100);
+            const card = document.createElement('div');
+            card.className = 'product-card';
+            card.innerHTML = `
+                <div class="card-img"><img src="${p.image}" alt="${p.name}"></div>
+                <div class="card-body">
+                    <div class="product-name">${escapeHtml(p.name)}</div>
+                    <div><span class="old-price">BD ${p.originalPrice}</span> <span class="sale-price">BD ${p.salePrice}</span> <span style="background:#dc2626; color:white; padding:2px 6px; border-radius:20px;">-${discount}%</span></div>
+                    <div class="origin-flag">${getOriginDisplay(p.origin)}</div>
+                    <div style="font-size:0.7rem;">${escapeHtml(p.code)}</div>
+                </div>
+            `;
+            card.onclick = () => openModal(p);
+            grid.appendChild(card);
+        });
+        startCountdown();
+    }
+
+    function getOriginDisplay(o) { return { Italy:"🇮🇹 Italy", India:"🇮🇳 India", China:"🇨🇳 China" }[o] || o; }
+    function escapeHtml(s) { return String(s).replace(/[&<>]/g, function(m){ if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+
+    function openModal(p) {
+        const modal = document.createElement('div');
+        modal.className = 'modal';
+        modal.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); display:flex; justify-content:center; align-items:center; z-index:1000;';
+        modal.innerHTML = `<div style="background:white; max-width:500px; width:90%; border-radius:2rem; padding:1.5rem; position:relative;"><div style="position:absolute; top:1rem; right:1.5rem; font-size:1.8rem; cursor:pointer;">&times;</div><img src="${p.image}" style="max-width:100%; max-height:250px; object-fit:contain; margin-bottom:1rem; cursor:pointer;" id="zoomImg"><h2>${escapeHtml(p.name)}</h2><p>${escapeHtml(p.description)}</p><hr><div><span style="text-decoration:line-through;">BD ${p.originalPrice}</span> <strong style="font-size:1.8rem; color:#dc2626;">BD ${p.salePrice}</strong></div><button class="whatsapp-btn" style="background:#25D366; width:100%; padding:12px; border:none; border-radius:60px; margin-top:1rem; cursor:pointer;">ORDER VIA WHATSAPP</button></div>`;
+        document.body.appendChild(modal);
+        modal.querySelector('div[style*="position:absolute"]').onclick = () => modal.remove();
+        const zoomImg = modal.querySelector('#zoomImg');
+        if (zoomImg) zoomImg.onclick = () => { const z = document.createElement('div'); z.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:black; display:flex; justify-content:center; align-items:center; z-index:2000; cursor:zoom-out;'; z.innerHTML = `<img src="${p.image}" style="max-width:90%; max-height:90%; object-fit:contain;">`; document.body.appendChild(z); z.onclick = () => z.remove(); };
+        modal.querySelector('.whatsapp-btn').onclick = () => {
+            let msg = settings.whatsappMessageTemplate.replace(/{product_name}/g, p.name).replace(/{description}/g, p.description).replace(/{code}/g, p.code).replace(/{origin}/g, getOriginDisplay(p.origin)).replace(/{original_price}/g, p.originalPrice).replace(/{sale_price}/g, p.salePrice);
+            window.open(`https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(msg)}`, '_blank');
+        };
+        modal.onclick = (e) => { if(e.target === modal) modal.remove(); };
+    }
+
+    function startCountdown() {
+        const target = new Date(settings.countdownDate);
+        const update = () => {
+            const diff = target - new Date();
+            if(diff<=0) { ['days','hours','minutes','seconds'].forEach(id=>{if(document.getElementById(id)) document.getElementById(id).innerText='00';}); return; }
+            const days = Math.floor(diff/(86400000));
+            const hours = Math.floor((diff%86400000)/3600000);
+            const mins = Math.floor((diff%3600000)/60000);
+            const secs = Math.floor((diff%60000)/1000);
+            if(document.getElementById('days')) document.getElementById('days').innerText = days<10?'0'+days:days;
+            if(document.getElementById('hours')) document.getElementById('hours').innerText = hours<10?'0'+hours:hours;
+            if(document.getElementById('minutes')) document.getElementById('minutes').innerText = mins<10?'0'+mins:mins;
+            if(document.getElementById('seconds')) document.getElementById('seconds').innerText = secs<10?'0'+secs:secs;
+        };
+        update(); setInterval(update,1000);
+    }
+
+    // ---------- ADMIN PANEL ----------
+    function renderAdminDashboard() {
+        const adminDiv = document.getElementById('adminContent');
+        adminDiv.innerHTML = `
+            <h4>Settings</h4>
+            <div class="form-group"><label>Site Title</label><input id="siteTitle" value="${escapeHtml(settings.siteTitle)}"></div>
+            <div class="form-group"><label>Discount Badge</label><input id="discountBadge" value="${escapeHtml(settings.discountBadge)}"></div>
+            <div class="form-group"><label>Countdown Date (YYYY-MM-DDThh:mm)</label><input type="datetime-local" id="countdownDate" value="${settings.countdownDate.slice(0,16)}"></div>
+            <div class="form-group"><label>WhatsApp Number</label><input id="whatsappNumber" value="${settings.whatsappNumber}"></div>
+            <div class="form-group"><label>Message Template</label><textarea id="whatsappTemplate" rows="3">${escapeHtml(settings.whatsappMessageTemplate)}</textarea></div>
+            <div class="form-group"><label>Admin Code</label><input id="adminCode" value="${settings.adminCode}"></div>
+            <button id="saveSettingsBtn" class="btn-primary">Save Settings</button>
+            <button id="refreshHomeBtn" class="btn-primary">🔄 Refresh Homepage</button>
+            <hr>
+            <h4>Products (${products.length})</h4>
+            <button id="addProductBtn" class="btn-primary">+ Add Product</button>
+            <div id="productForm" style="display:none; margin-top:1rem; background:#f8fafc; padding:1rem; border-radius:1rem;">
+                <input type="hidden" id="editId">
+                <div class="form-group"><label>Name</label><input id="prodName"></div>
+                <div class="form-group"><label>Code</label><input id="prodCode"></div>
+                <div class="form-group"><label>Description</label><textarea id="prodDesc" rows="2"></textarea></div>
+                <div class="form-group"><label>Original Price</label><input type="number" id="prodOrigPrice" step="0.01"></div>
+                <div class="form-group"><label>Sale Price</label><input type="number" id="prodSalePrice" step="0.01"></div>
+                <div class="form-group"><label>Origin</label><select id="prodOrigin"><option>Italy</option><option>India</option><option>China</option></select></div>
+                <div class="form-group"><label>Image (upload)</label><input type="file" id="prodImage" accept="image/*"></div>
+                <button id="saveProductBtn" class="btn-primary">Save Product</button>
+                <button id="cancelFormBtn" class="btn-primary">Cancel</button>
+            </div>
+            <div id="adminProductList"></div>
+        `;
+
+        document.getElementById('saveSettingsBtn').onclick = async () => {
+            settings.siteTitle = document.getElementById('siteTitle').value;
+            settings.discountBadge = document.getElementById('discountBadge').value;
+            settings.countdownDate = document.getElementById('countdownDate').value + ':00';
+            settings.whatsappNumber = document.getElementById('whatsappNumber').value;
+            settings.whatsappMessageTemplate = document.getElementById('whatsappTemplate').value;
+            settings.adminCode = document.getElementById('adminCode').value;
+            await saveSettingsToSupabase();
+            renderStorefront();
+        };
+        document.getElementById('refreshHomeBtn').onclick = () => { renderStorefront(); showToast("Homepage refreshed"); };
+        document.getElementById('addProductBtn').onclick = () => {
+            document.getElementById('productForm').style.display = 'block';
+            document.getElementById('editId').value = '';
+            document.getElementById('prodName').value = '';
+            document.getElementById('prodCode').value = '';
+            document.getElementById('prodDesc').value = '';
+            document.getElementById('prodOrigPrice').value = '';
+            document.getElementById('prodSalePrice').value = '';
+            document.getElementById('prodOrigin').value = 'Italy';
+            document.getElementById('prodImage').value = '';
+        };
+        document.getElementById('cancelFormBtn').onclick = () => document.getElementById('productForm').style.display = 'none';
+        document.getElementById('saveProductBtn').onclick = async () => {
+            const editId = document.getElementById('editId').value;
+            const name = document.getElementById('prodName').value.trim();
+            const code = document.getElementById('prodCode').value.trim();
+            const description = document.getElementById('prodDesc').value.trim();
+            const origPrice = parseFloat(document.getElementById('prodOrigPrice').value);
+            const salePrice = parseFloat(document.getElementById('prodSalePrice').value);
+            const origin = document.getElementById('prodOrigin').value;
+            const file = document.getElementById('prodImage').files[0];
+            const save = async (imgUrl) => {
+                if (editId) {
+                    const idx = products.findIndex(p => p.id == editId);
+                    if (idx !== -1) products[idx] = { ...products[idx], name, code, description, originalPrice: origPrice, salePrice, origin, image: imgUrl };
+                } else {
+                    products.push({ id: Date.now(), name, code, description, originalPrice: origPrice, salePrice, origin, image: imgUrl });
+                }
+                await saveProductsToSupabase();
+                renderStorefront();
+                renderAdminDashboard();
+                showToast("Product saved – all visitors see it");
+            };
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = e => save(e.target.result);
+                reader.readAsDataURL(file);
+            } else {
+                if (editId) {
+                    const existing = products.find(p => p.id == editId);
+                    save(existing ? existing.image : 'https://placehold.co/600x600/f8fafc/d1d5db?text=Product');
+                } else {
+                    save('https://placehold.co/600x600/f8fafc/d1d5db?text=New+Product');
+                }
+            }
+        };
+        renderProductList();
+    }
+
+    function renderProductList() {
+        const container = document.getElementById('adminProductList');
+        if (!container) return;
+        container.innerHTML = '';
+        products.forEach(p => {
+            const div = document.createElement('div');
+            div.className = 'admin-product-item';
+            div.innerHTML = `<div><strong>${escapeHtml(p.name)}</strong> - BD ${p.salePrice}</div>
+                <div><button class="editProduct" data-id="${p.id}" style="background:#f59e0b; border:none; border-radius:30px; padding:4px 8px; margin:0 4px; cursor:pointer;">✏️ Edit</button>
+                <button class="deleteProduct" data-id="${p.id}" style="background:#dc2626; color:white; border:none; border-radius:30px; padding:4px 8px; cursor:pointer;">🗑️ Delete</button></div>`;
+            container.appendChild(div);
+        });
+        document.querySelectorAll('.editProduct').forEach(btn => {
+            btn.onclick = () => {
+                const id = parseInt(btn.getAttribute('data-id'));
+                const prod = products.find(p => p.id === id);
+                if (prod) {
+                    document.getElementById('editId').value = prod.id;
+                    document.getElementById('prodName').value = prod.name;
+                    document.getElementById('prodCode').value = prod.code;
+                    document.getElementById('prodDesc').value = prod.description;
+                    document.getElementById('prodOrigPrice').value = prod.originalPrice;
+                    document.getElementById('prodSalePrice').value = prod.salePrice;
+                    document.getElementById('prodOrigin').value = prod.origin;
+                    document.getElementById('productForm').style.display = 'block';
+                }
+            };
+        });
+        document.querySelectorAll('.deleteProduct').forEach(btn => {
+            btn.onclick = async () => {
+                if (confirm('Delete this product permanently?')) {
+                    const id = parseInt(btn.getAttribute('data-id'));
+                    products = products.filter(p => p.id !== id);
+                    await saveProductsToSupabase();
+                    renderStorefront();
+                    renderAdminDashboard();
+                    showToast("Product deleted");
+                }
+            };
+        });
+    }
+
+    function showLogin() {
+        const code = prompt("Admin code:");
+        if (code === settings.adminCode) {
+            isAdminLoggedIn = true;
+            document.getElementById('adminDashboard').classList.add('open');
+            renderAdminDashboard();
+        } else alert("Wrong code");
+    }
+
+    document.getElementById('adminBtn').onclick = showLogin;
+    document.getElementById('closeDash').onclick = () => document.getElementById('adminDashboard').classList.remove('open');
+    loadDataFromSupabase();
+</script>
+</body>
+</html>
